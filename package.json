@@ -1,6 +1,6 @@
 {
   "name": "launch-desk-obs",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "OBS dock for named startup sets, custom Windows applications and FermionaPlay apps",
   "license": "GPL-2.0-or-later",

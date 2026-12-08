@@ -1,5 +1,7 @@
 # Launch Desk OBS
 
+Version 0.4.1 adds Stats Desk discovery and normal/tray launch. It is disabled by default in all existing startup sets. Install with OBS closed; previous settings are backed up and preserved.
+
 [Русский](README.ru.md) · [Українська](README.uk.md)
 
 **For streamers who often forget to start their apps before going live.**

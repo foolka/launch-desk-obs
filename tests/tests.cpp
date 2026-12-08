@@ -28,7 +28,12 @@ int main(int argc, char **argv) {
 	const auto file = temp.path() + "/profile/settings.json";
 	auto entries = defaults();
 	QString language = "ru";
-	check(entries.size() == 4 && !entries[0].enabled && !entries[1].enabled && !entries[2].enabled && !entries[3].enabled, "no unsolicited autostart");
+	check(entries.size() == 5 && !entries[0].enabled && !entries[1].enabled && !entries[2].enabled && !entries[3].enabled && !entries[4].enabled, "no unsolicited autostart");
+	check(entries[4].id == "stats-desk" && entries[4].exe == "StatsDesk.exe" && entries[4].uninstallKey == "{2BFDB571-4E11-46E3-BCDB-E86DDDB20B06}_is1", "Stats installer identity");
+	check(!entries[4].inTray && launchArguments(entries[4]) == "--start-window", "Stats normal window default");
+	entries[4].inTray = true;
+	check(launchArguments(entries[4]) == "--start-tray", "Stats tray launch");
+	entries[4].inTray = false;
 	check(entries[3].id == "command-desk" && entries[3].name == "Command Desk" && entries[3].exe == "CommandDesk.exe" && entries[3].uninstallKey == "{F08D55A4-6584-46E5-B8EB-2069DDA9E886}_is1", "Command installer identity");
 	check(!entries[3].inTray && launchArguments(entries[3]) == "--start-window", "Command starts normally by default");
 	entries[3].inTray = true;
@@ -56,8 +61,10 @@ int main(int argc, char **argv) {
 	QFile legacy(file);
 	check(legacy.open(QIODevice::ReadOnly), "read migration fixture");
 	auto legacyObject = QJsonDocument::fromJson(legacy.readAll()).object(); legacy.close();
-	check(legacyObject["schema"].toInt() == 5, "writes current schema");
-	legacyObject = QJsonObject{{"schema", 4}, {"language", legacyObject["language"]}, {"apps", legacyObject["profiles"].toArray().first().toObject()["apps"]}};
+	check(legacyObject["schema"].toInt() == 6, "writes current schema");
+	auto legacyApps = legacyObject["profiles"].toArray().first().toObject()["apps"].toArray();
+	legacyApps.removeLast();
+	legacyObject = QJsonObject{{"schema", 4}, {"language", legacyObject["language"]}, {"apps", legacyApps}};
 	const auto currentObject = legacyObject;
 	legacyObject["schema"] = 1;
 	QJsonArray oldRows;
@@ -118,7 +125,7 @@ int main(int argc, char **argv) {
 	for (const auto failure : {"future", "missing", "duplicate", "unknown"}) {
 		auto invalid = currentObject;
 		auto rows = invalid["apps"].toArray();
-		if (QString(failure) == "future") invalid["schema"] = 6;
+		if (QString(failure) == "future") invalid["schema"] = 7;
 		if (QString(failure) == "missing") rows.removeLast();
 		if (QString(failure) == "duplicate") rows[2] = rows[0];
 		if (QString(failure) == "unknown") { auto row = rows[2].toObject(); row["id"] = "unknown-app"; rows[2] = row; }

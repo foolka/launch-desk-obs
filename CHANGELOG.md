@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 - 2026-12-08
+
+- Stats Desk can now start with OBS, normally or minimized to the tray.
+- Existing startup sets, custom programs, paths and switches are preserved. Stats Desk is added with autostart off; enable it in the sets you need.
+- Before installing, close OBS outside a stream or recording. The previous settings format is backed up before migration.
+
 ## 0.4.0 - 2026-11-21
 
 - Add custom local desktop applications through EXE or Windows shortcuts, with independent arguments and working directories.

@@ -68,8 +68,29 @@ int customChecks(const QString &exe) {
 	library.presets[0].apps.append(first); library.presets[1].apps[0].enabled = true;
 	library.presets[0].apps[0].path = "D:/Мои программы/RewardDesk.exe"; library.presets[0].apps[0].automatic = false;
 	check(saveLibrary(file, library), "save complete library");
-	LaunchLibrary loaded; check(loadLibrary(file, loaded) && loaded.presets.size() == 2 && loaded.presets[0].apps[4].arguments == first.arguments && loaded.presets[1].apps[0].enabled, "all sets survive reload");
+	LaunchLibrary loaded; check(loadLibrary(file, loaded) && loaded.presets.size() == 2 && loaded.presets[0].apps.last().arguments == first.arguments && loaded.presets[1].apps[0].enabled, "all sets survive reload");
 	const auto original = read(file); check(loadLibrary(file, loaded) && read(file) == original, "read never changes bytes");
+	{
+		auto previous = QJsonDocument::fromJson(original).object();
+		previous["schema"] = 5;
+		QJsonArray profiles;
+		for (const auto value : previous["profiles"].toArray()) {
+			auto preset = value.toObject(); QJsonArray apps;
+			for (const auto entry : preset["apps"].toArray()) if (entry.toObject()["id"] != "stats-desk") apps.append(entry);
+			preset["apps"] = apps; profiles.append(preset);
+		}
+		previous["profiles"] = profiles;
+		const auto bytes = QJsonDocument(previous).toJson();
+		const auto oldFile = temp.path() + "/schema5.json";
+		QFile old(oldFile); check(old.open(QIODevice::WriteOnly) && old.write(bytes) == bytes.size(), "write multi-set 0.4 fixture"); old.close();
+		LaunchLibrary migrated;
+		check(loadLibrary(oldFile, migrated) && migrated.presets.size() == 2 && read(oldFile) == bytes, "schema 5 loads without changing original");
+		check(migrated.presets[0].apps.last().arguments == first.arguments && migrated.presets[1].apps[0].enabled, "schema 5 retains custom arguments and switches");
+		for (const auto &preset : migrated.presets) check(preset.apps[4].id == "stats-desk" && !preset.apps[4].enabled && !preset.apps[4].inTray, "Stats opt-in in every existing set");
+		check(saveLibrary(oldFile, migrated), "schema 5 migration saves");
+		check(read(oldFile + "." + QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex().left(16) + ".bak") == bytes, "schema 5 immutable backup retained");
+		check(loadLibrary(oldFile, migrated) && migrated.presets[0].apps.last().arguments == first.arguments, "schema 6 reload retains all sets");
+	}
 	loaded.activeId = loaded.presets[1].id; check(saveLibrary(file, loaded), "switch active set");
 	check(read(file + ".previous.bak") == original, "previous valid file backed up");
 	auto entries = defaults(); QString lang; check(loadConfig(file, entries, lang) && entries[0].enabled, "selected set loaded");
@@ -77,14 +98,14 @@ int customChecks(const QString &exe) {
 	broken = loaded; broken.presets[1].id = "default"; check(!saveLibrary(file, broken), "duplicate set id rejected");
 	broken = loaded; broken.presets[0].apps.append(first); check(!saveLibrary(file, broken), "duplicate custom id rejected");
 	const auto preserved = read(file);
-	QFile corrupt(temp.path() + "/future.json"); check(corrupt.open(QIODevice::WriteOnly), "open future fixture"); corrupt.write("{\"schema\":6}"); corrupt.close();
-	check(!saveLibrary(corrupt.fileName(), library) && read(corrupt.fileName()) == "{\"schema\":6}", "future file never overwritten");
+	QFile corrupt(temp.path() + "/future.json"); check(corrupt.open(QIODevice::WriteOnly), "open future fixture"); corrupt.write("{\"schema\":7}"); corrupt.close();
+	check(!saveLibrary(corrupt.fileName(), library) && read(corrupt.fileName()) == "{\"schema\":7}", "future file never overwritten");
 	check(read(file) == preserved, "failed validations preserve current file");
 	{
 		const auto oldFile = temp.path() + "/old/settings.json";
 		QDir().mkpath(QFileInfo(oldFile).absolutePath());
 		const auto document = QJsonDocument::fromJson(original).object();
-		auto apps = document["profiles"].toArray().first().toObject()["apps"].toArray(); apps.removeLast();
+		auto apps = document["profiles"].toArray().first().toObject()["apps"].toArray(); apps.removeLast(); apps.removeLast();
 		const auto oldBytes = QJsonDocument(QJsonObject{{"schema", 4}, {"language", "ru"}, {"apps", apps}}).toJson();
 		QFile old(oldFile); check(old.open(QIODevice::WriteOnly) && old.write(oldBytes) == oldBytes.size(), "write 0.3 profile"); old.close();
 		LaunchLibrary migrated; check(loadLibrary(oldFile, migrated) && migrated.presets.size() == 1 && read(oldFile) == oldBytes, "0.3 profile read without rewrite");
@@ -112,22 +133,22 @@ int customChecks(const QString &exe) {
 		editor->findChild<QPushButton *>("app-save")->click(); check(!editor->findChild<QLabel *>("app-error")->isHidden(), "empty app cannot be saved");
 		editor->findChild<QLineEdit *>("app-name")->setText("Второе приложение"); editor->findChild<QLineEdit *>("app-program")->setText(exe);
 		editor->findChild<QLineEdit *>("app-arguments")->setText("--silent"); editor->findChild<QPushButton *>("app-save")->click(); flush();
-		check(loadLibrary(file, loaded) && loaded.presets[0].apps.size() == 6 && !loaded.presets[0].apps.last().enabled, "custom add persists disabled without launching");
+		check(loadLibrary(file, loaded) && loaded.presets[0].apps.size() == 7 && !loaded.presets[0].apps.last().enabled, "custom add persists disabled without launching");
 		const auto secondId = loaded.presets[0].apps.last().id;
 		action(dock, "clonePreset"); savePreset(dock, "Копия эфира");
-		check(loadLibrary(file, loaded) && loaded.presets.size() == 3 && loaded.activeId == loaded.presets.last().id && loaded.presets.last().apps.size() == 6, "clone retains complete app settings");
+		check(loadLibrary(file, loaded) && loaded.presets.size() == 3 && loaded.activeId == loaded.presets.last().id && loaded.presets.last().apps.size() == 7, "clone retains complete app settings");
 		dock.findChild<QPushButton *>(first.id + "-remove")->click(); flush();
 		auto *confirm = dock.findChild<QDialog *>("confirm-remove"); check(confirm, "remove asks confirmation"); confirm->reject(); flush();
-		check(loadLibrary(file, loaded) && loaded.presets.last().apps.size() == 6, "cancel preserves entry");
+		check(loadLibrary(file, loaded) && loaded.presets.last().apps.size() == 7, "cancel preserves entry");
 		dock.findChild<QPushButton *>(first.id + "-remove")->click(); flush();
 		dock.findChild<QDialog *>("confirm-remove")->findChild<QPushButton *>("confirm-delete")->click(); flush();
 		dock.findChild<QCheckBox *>(secondId + "-enabled")->setChecked(true);
-		check(loadLibrary(file, loaded) && loaded.presets.last().apps.size() == 5 && loaded.presets.last().apps.last().enabled && loaded.presets[0].apps.size() == 6 && !loaded.presets[0].apps.last().enabled, "remove/reindex targets correct entry and clone is independent");
+		check(loadLibrary(file, loaded) && loaded.presets.last().apps.size() == 6 && loaded.presets.last().apps.last().enabled && loaded.presets[0].apps.size() == 7 && !loaded.presets[0].apps.last().enabled, "remove/reindex targets correct entry and clone is independent");
 		action(dock, "renamePreset"); savePreset(dock, "Игровой эфир");
 		check(sets->currentText() == "Игровой эфир", "rename reflected");
 		if (!screenshots.isEmpty()) check(dock.grab().save(screenshots + "/custom-set.png"), "custom set screenshot");
 		action(dock, "newPreset"); savePreset(dock, "Пустой набор");
-		check(loadLibrary(file, loaded) && loaded.presets.last().apps.size() == 4 && !loaded.presets.last().apps[0].enabled, "new set is opt-in");
+		check(loadLibrary(file, loaded) && loaded.presets.last().apps.size() == 5 && !loaded.presets.last().apps[0].enabled, "new set is opt-in");
 		action(dock, "deletePreset"); dock.findChild<QDialog *>("confirm-remove")->findChild<QPushButton *>("confirm-delete")->click(); flush();
 		check(loadLibrary(file, loaded) && loaded.presets.size() == 3 && loaded.activeId == "default", "delete set selects remaining set without deleting apps");
 		dock.stop();

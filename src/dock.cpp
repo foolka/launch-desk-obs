@@ -141,7 +141,7 @@ void LaunchDock::refresh() {
 	{ const QSignalBlocker block(presets); presets->clear(); for (const auto &preset : library.presets) presets->addItem(preset.name, preset.id); presets->setCurrentIndex(presets->findData(library.activeId)); }
 	presets->setAccessibleName(text("presets")); presets->setToolTip(text("presets")); presets->setEnabled(valid);
 	presetMenu->setAccessibleName(text("presets")); presetMenu->setToolTip(text("presets")); presetMenu->setEnabled(valid);
-	addApp->setText(text("addApp")); addApp->setEnabled(valid && apps.size() < 104);
+	addApp->setText(text("addApp")); addApp->setEnabled(valid && apps.size() < defaults().size() + 100);
 	for (int i = 0; i < rows.size(); ++i) {
 		auto &row = rows[i]; row.enabled->setText(text("auto")); row.enabled->setEnabled(valid);
 		row.inTray->setText(text("tray")); row.inTray->setEnabled(valid && !row.busy);

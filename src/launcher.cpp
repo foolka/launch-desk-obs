@@ -26,7 +26,8 @@ QVector<AppEntry> defaults() {
 		{"reward-desk", "Reward Desk", "RewardDesk.exe", "{C65EBA28-42E6-4D4C-A350-E4080559F1B2}_is1"},
 		{"shoutout-desk", "Shoutout Desk", "ShoutoutDesk.exe", "{AFC7E0E6-8D63-42B3-8A41-76C28D90E29B}_is1"},
 		{"dudos-desk", "Dudos Desk", "DudosDesk.exe", "{5431F79E-B94F-4474-8727-21426CCB251A}_is1"},
-		{"command-desk", "Command Desk", "CommandDesk.exe", "{F08D55A4-6584-46E5-B8EB-2069DDA9E886}_is1"}
+		{"command-desk", "Command Desk", "CommandDesk.exe", "{F08D55A4-6584-46E5-B8EB-2069DDA9E886}_is1"},
+		{"stats-desk", "Stats Desk", "StatsDesk.exe", "{2BFDB571-4E11-46E3-BCDB-E86DDDB20B06}_is1"}
 	};
 }
 
@@ -132,15 +133,16 @@ bool selectProgram(const QString &file, AppEntry &entry) {
 // Parse into a temporary model; malformed or future settings never reset saved choices.
 static bool parseApps(const QJsonObject &object, QVector<AppEntry> &apps, QString &language) {
 	const int schema = object.value("schema").toInt();
-	if (schema < 1 || schema > 5 || !object.value("apps").isArray()) return false;
+	if (schema < 1 || schema > 6 || !object.value("apps").isArray()) return false;
 	auto next = defaults();
 	const auto records = object.value("apps").toArray();
-	const int expectedCount = schema < 3 ? 2 : schema == 3 ? 3 : next.size();
-	if ((schema < 5 && records.size() != expectedCount) || (schema == 5 && (records.size() < next.size() || records.size() > 104))) return false;
+	const int expectedCount = schema < 3 ? 2 : schema == 3 ? 3 : schema < 6 ? 4 : next.size();
+	if ((schema < 5 && records.size() != expectedCount) || (schema >= 5 && (records.size() < expectedCount || records.size() > expectedCount + 100))) return false;
 	for (auto &app : next) {
 		// New products stay opt-out; loading never rewrites a user's older configuration.
 		if (schema < 3 && app.id == "dudos-desk") continue;
 		if (schema < 4 && app.id == "command-desk") continue;
+		if (schema < 6 && app.id == "stats-desk") continue;
 		int matches = 0;
 		for (const auto value : records) {
 			const auto row = value.toObject();
@@ -157,7 +159,7 @@ static bool parseApps(const QJsonObject &object, QVector<AppEntry> &apps, QStrin
 	}
 	QSet<QString> ids;
 	for (const auto &app : next) ids.insert(app.id);
-	if (schema == 5) for (const auto value : records) {
+	if (schema >= 5) for (const auto value : records) {
 		const auto row = value.toObject();
 		const auto id = row.value("id").toString();
 		if (!id.startsWith("custom-")) {
@@ -205,7 +207,7 @@ static bool parseLibrary(const QJsonObject &object, LaunchLibrary &library) {
 		if (!parseApps(object, apps, next.language)) return false;
 		next.activeId = "default";
 		next.presets.append({"default", next.language == "ru" ? "Основной" : next.language == "uk" ? "Основний" : "Default", apps});
-	} else if (schema == 5) {
+	} else if (schema == 5 || schema == 6) {
 		if (!object.value("profiles").isArray() || !object.value("activeProfile").isString()) return false;
 		const auto profiles = object.value("profiles").toArray();
 		if (profiles.isEmpty() || profiles.size() > 20) return false;
@@ -216,7 +218,7 @@ static bool parseLibrary(const QJsonObject &object, LaunchLibrary &library) {
 			const auto name = record.value("name").toString();
 			if ((id != "default" && QUuid(id).isNull()) || ids.contains(id) || name.trimmed().isEmpty() || name.size() > 80 || name.contains(QChar(0)) || name.contains('\n') || name.contains('\r')) return false;
 			QVector<AppEntry> apps; QString language;
-			if (!parseApps(QJsonObject{{"schema", 5}, {"language", next.language}, {"apps", record.value("apps")}}, apps, language)) return false;
+			if (!parseApps(QJsonObject{{"schema", schema}, {"language", next.language}, {"apps", record.value("apps")}}, apps, language)) return false;
 			ids.insert(id); next.presets.append({id, name, apps});
 		}
 		next.activeId = object.value("activeProfile").toString();
@@ -240,7 +242,7 @@ bool loadLibrary(const QString &file, LaunchLibrary &library) {
 bool saveLibrary(const QString &file, const LaunchLibrary &library) {
 	QJsonArray profiles;
 	for (const auto &preset : library.presets) profiles.append(QJsonObject{{"id", preset.id}, {"name", preset.name}, {"apps", appRecords(preset.apps)}});
-	const QJsonObject document{{"schema", 5}, {"language", library.language}, {"activeProfile", library.activeId}, {"profiles", profiles}};
+	const QJsonObject document{{"schema", 6}, {"language", library.language}, {"activeProfile", library.activeId}, {"profiles", profiles}};
 	LaunchLibrary validated;
 	if (!parseLibrary(document, validated)) return false;
 	const auto bytes = QJsonDocument(document).toJson();
@@ -252,7 +254,7 @@ bool saveLibrary(const QString &file, const LaunchLibrary &library) {
 		QFile input(file);
 		if (!input.open(QIODevice::ReadOnly)) return false;
 		const auto old = input.readAll();
-		const bool migration = QJsonDocument::fromJson(old).object().value("schema").toInt() < 5;
+		const bool migration = QJsonDocument::fromJson(old).object().value("schema").toInt() < 6;
 		{
 			const auto backup = migration ? file + "." + QCryptographicHash::hash(old, QCryptographicHash::Sha256).toHex().left(16) + ".bak" : file + ".previous.bak";
 			if (!migration || !QFileInfo::exists(backup)) {

@@ -28,7 +28,7 @@ void LaunchDock::confirm(const QString &title, const QString &message, std::func
 void LaunchDock::editApp(const QString &id) {
 	if (!valid) return;
 	const int index = indexOf(id);
-	if ((!id.isEmpty() && (index < 0 || !apps[index].custom || rows[index].busy)) || (id.isEmpty() && apps.size() >= 104)) return;
+	if ((!id.isEmpty() && (index < 0 || !apps[index].custom || rows[index].busy)) || (id.isEmpty() && apps.size() >= defaults().size() + 100)) return;
 	AppEntry draft;
 	if (index >= 0) draft = apps[index];
 	else { draft.id = "custom-" + QUuid::createUuid().toString(QUuid::WithoutBraces); draft.custom = true; draft.automatic = false; }
