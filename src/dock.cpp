@@ -20,7 +20,7 @@ LaunchDock::LaunchDock(const QString &profile, const QString &locale, bool previ
 	valid = demo || loadLibrary(file, library); language = library.language;
 	for (const auto &preset : library.presets) if (preset.id == library.activeId) apps = preset.apps;
 	for (auto &entry : apps) {
-		if (entry.automatic) entry.path = demo ? "C:\\Users\\Streamer\\AppData\\Local\\Programs\\" + entry.name + "\\" + entry.exe : detectInstalled(entry);
+		if (entry.automatic) entry.path = demo ? standardInstallPath(entry, "C:/Users/Streamer/AppData/Local") : detectInstalled(entry);
 		if (demo) entry.enabled = true;
 	}
 	auto *layout = new QVBoxLayout(this); layout->setContentsMargins(12, 12, 12, 12); layout->setSpacing(10);

@@ -28,7 +28,14 @@ int main(int argc, char **argv) {
 	const auto file = temp.path() + "/profile/settings.json";
 	auto entries = defaults();
 	QString language = "ru";
-	check(entries.size() == 5 && !entries[0].enabled && !entries[1].enabled && !entries[2].enabled && !entries[3].enabled && !entries[4].enabled, "no unsolicited autostart");
+	check(entries.size() == 6, "six built-in applications");
+	for (const auto &entry : entries) check(!entry.enabled, "no unsolicited autostart");
+	auto ornament = entries[5];
+	check(ornament.id == "ornament-desk" && ornament.name == "Ornament Desk" && ornament.exe == "OrnamentDesk.exe" &&
+		ornament.uninstallKey == "com.fermionaplay.ornamentdesk_is1", "Ornament installer identity");
+	check(ornament.automatic && !ornament.inTray && launchArguments(ornament) == "--start-window", "Ornament automatic normal window default");
+	ornament.inTray = true;
+	check(launchArguments(ornament) == "--start-tray", "Ornament tray launch");
 	check(entries[4].id == "stats-desk" && entries[4].exe == "StatsDesk.exe" && entries[4].uninstallKey == "{2BFDB571-4E11-46E3-BCDB-E86DDDB20B06}_is1", "Stats installer identity");
 	check(!entries[4].inTray && launchArguments(entries[4]) == "--start-window", "Stats normal window default");
 	entries[4].inTray = true;
@@ -61,9 +68,9 @@ int main(int argc, char **argv) {
 	QFile legacy(file);
 	check(legacy.open(QIODevice::ReadOnly), "read migration fixture");
 	auto legacyObject = QJsonDocument::fromJson(legacy.readAll()).object(); legacy.close();
-	check(legacyObject["schema"].toInt() == 6, "writes current schema");
+	check(legacyObject["schema"].toInt() == 7, "writes current schema");
 	auto legacyApps = legacyObject["profiles"].toArray().first().toObject()["apps"].toArray();
-	legacyApps.removeLast();
+	while (legacyApps.size() > 4) legacyApps.removeLast();
 	legacyObject = QJsonObject{{"schema", 4}, {"language", legacyObject["language"]}, {"apps", legacyApps}};
 	const auto currentObject = legacyObject;
 	legacyObject["schema"] = 1;
@@ -125,7 +132,7 @@ int main(int argc, char **argv) {
 	for (const auto failure : {"future", "missing", "duplicate", "unknown"}) {
 		auto invalid = currentObject;
 		auto rows = invalid["apps"].toArray();
-		if (QString(failure) == "future") invalid["schema"] = 7;
+		if (QString(failure) == "future") invalid["schema"] = 8;
 		if (QString(failure) == "missing") rows.removeLast();
 		if (QString(failure) == "duplicate") rows[2] = rows[0];
 		if (QString(failure) == "unknown") { auto row = rows[2].toObject(); row["id"] = "unknown-app"; rows[2] = row; }
@@ -142,10 +149,15 @@ int main(int argc, char **argv) {
 	check(!broken.findChild<QCheckBox *>("reward-desk-enabled")->isEnabled(), "corrupt profile disables controls");
 	check(!broken.findChild<QCheckBox *>("reward-desk-tray")->isEnabled(), "corrupt profile disables tray mode");
 	check(!broken.findChild<QCheckBox *>("dudos-desk-enabled")->isEnabled() && !broken.findChild<QCheckBox *>("dudos-desk-tray")->isEnabled(), "corrupt profile disables Dudos controls");
+	check(!broken.findChild<QCheckBox *>("ornament-desk-enabled")->isEnabled() && !broken.findChild<QCheckBox *>("ornament-desk-tray")->isEnabled(), "corrupt profile disables Ornament controls");
 	check(corrupt.open(QIODevice::ReadOnly) && corrupt.readAll() == "{bad", "corrupt file preserved"); corrupt.close();
 	check(!validExecutable("cmd.exe") && !validExecutable("https://example.com/a.exe") && !validExecutable("\\\\server\\app.exe"), "non-local paths rejected");
 	const auto exe = QCoreApplication::applicationDirPath() + "/launch-fixture.exe";
 	check(validExecutable(exe), "PE accepted");
+	const auto installed = standardInstallPath(ornament, temp.path());
+	check(installed == QDir::toNativeSeparators(temp.path() + "/Programs/Ornament Desk/OrnamentDesk.exe"), "Ornament per-user install path");
+	check(!validExecutable(exe, ornament.exe) && !validExecutable(installed, ornament.exe), "wrong or missing Ornament EXE rejected");
+	check(QDir().mkpath(QFileInfo(installed).absolutePath()) && QFile::copy(exe, installed) && validExecutable(installed, ornament.exe), "Ornament installation accepted without launching");
 	check(!validExecutable(exe, "RewardDesk.exe"), "wrong product filename rejected");
 	check(!validExecutable(exe, "DudosDesk.exe"), "wrong Dudos filename rejected");
 	check(QFile::copy(exe, temp.path() + "/DudosDesk.exe") && validExecutable(temp.path() + "/DudosDesk.exe", "DudosDesk.exe"), "portable Dudos PE accepted without running it");
@@ -167,6 +179,14 @@ int main(int argc, char **argv) {
 		check(dock.findChild<QLineEdit *>("command-desk-path")->isReadOnly(), "Command path is not a shell command");
 		scroll->ensureWidgetVisible(dock.findChild<QCheckBox *>("command-desk-tray")); app.processEvents();
 		check(scroll->verticalScrollBar()->value() > 0, "fourth app reachable by scrolling");
+		auto *tray = dock.findChild<QCheckBox *>("ornament-desk-tray");
+		auto *launch = dock.findChild<QPushButton *>("ornament-desk-launch");
+		auto *path = dock.findChild<QLineEdit *>("ornament-desk-path");
+		check(tray && tray->text() == dock.text("tray") && launch && launch->text() == dock.text("launch") &&
+			dock.findChild<QCheckBox *>("ornament-desk-enabled")->text() == dock.text("auto"), "localized Ornament controls");
+		check(path && path->isReadOnly() && path->text() == standardInstallPath(ornament, "C:/Users/Streamer/AppData/Local"), "Ornament read-only demo path");
+		scroll->ensureWidgetVisible(launch); app.processEvents();
+		check(!tray->visibleRegion().isEmpty() && !launch->visibleRegion().isEmpty(), "last app reachable by scrolling");
 		for (auto *button : dock.findChildren<QPushButton *>()) if (button->isVisible()) check(button->geometry().right() <= button->parentWidget()->width(), "narrow dock controls fit");
 		dock.beginSession(); dock.beginSession(); dock.stop();
 	}

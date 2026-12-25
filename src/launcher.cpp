@@ -19,6 +19,7 @@
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
+static constexpr int CurrentSchema = 7;
 
 // Fixed product identities keep automatic discovery away from arbitrary executables.
 QVector<AppEntry> defaults() {
@@ -27,7 +28,8 @@ QVector<AppEntry> defaults() {
 		{"shoutout-desk", "Shoutout Desk", "ShoutoutDesk.exe", "{AFC7E0E6-8D63-42B3-8A41-76C28D90E29B}_is1"},
 		{"dudos-desk", "Dudos Desk", "DudosDesk.exe", "{5431F79E-B94F-4474-8727-21426CCB251A}_is1"},
 		{"command-desk", "Command Desk", "CommandDesk.exe", "{F08D55A4-6584-46E5-B8EB-2069DDA9E886}_is1"},
-		{"stats-desk", "Stats Desk", "StatsDesk.exe", "{2BFDB571-4E11-46E3-BCDB-E86DDDB20B06}_is1"}
+		{"stats-desk", "Stats Desk", "StatsDesk.exe", "{2BFDB571-4E11-46E3-BCDB-E86DDDB20B06}_is1"},
+		{"ornament-desk", "Ornament Desk", "OrnamentDesk.exe", "com.fermionaplay.ornamentdesk_is1"}
 	};
 }
 
@@ -66,6 +68,11 @@ bool sameDesktopUser() {
 		reinterpret_cast<const TOKEN_USER *>(desktop.data())->User.Sid);
 }
 
+// The per-user installation is separate from each app's roaming profile.
+QString standardInstallPath(const AppEntry &app, const QString &localData) {
+	return QDir::toNativeSeparators(localData + "/Programs/" + app.name + "/" + app.exe);
+}
+
 // Read only the registered installation and the supported per-user install directory.
 QString detectInstalled(const AppEntry &app) {
 	if (app.custom) return {};
@@ -79,8 +86,8 @@ QString detectInstalled(const AppEntry &app) {
 		if (validExecutable(path, app.exe)) return QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath());
 	}
 	const auto local = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-	const auto path = local + "/Programs/" + app.name + "/" + app.exe;
-	return validExecutable(path, app.exe) ? QDir::toNativeSeparators(path) : QString();
+	const auto path = standardInstallPath(app, local);
+	return validExecutable(path, app.exe) ? path : QString();
 }
 
 // Custom records keep explicit local paths, never a shell command in the path field.
@@ -133,16 +140,17 @@ bool selectProgram(const QString &file, AppEntry &entry) {
 // Parse into a temporary model; malformed or future settings never reset saved choices.
 static bool parseApps(const QJsonObject &object, QVector<AppEntry> &apps, QString &language) {
 	const int schema = object.value("schema").toInt();
-	if (schema < 1 || schema > 6 || !object.value("apps").isArray()) return false;
+	if (schema < 1 || schema > CurrentSchema || !object.value("apps").isArray()) return false;
 	auto next = defaults();
 	const auto records = object.value("apps").toArray();
-	const int expectedCount = schema < 3 ? 2 : schema == 3 ? 3 : schema < 6 ? 4 : next.size();
-	if ((schema < 5 && records.size() != expectedCount) || (schema >= 5 && (records.size() < expectedCount || records.size() > expectedCount + 100))) return false;
+	QSet<QString> ids;
 	for (auto &app : next) {
-		// New products stay opt-out; loading never rewrites a user's older configuration.
+		// Only accept IDs present in this schema. New apps require explicit opt-in.
 		if (schema < 3 && app.id == "dudos-desk") continue;
 		if (schema < 4 && app.id == "command-desk") continue;
 		if (schema < 6 && app.id == "stats-desk") continue;
+		if (schema < 7 && app.id == "ornament-desk") continue;
+		ids.insert(app.id);
 		int matches = 0;
 		for (const auto value : records) {
 			const auto row = value.toObject();
@@ -157,8 +165,7 @@ static bool parseApps(const QJsonObject &object, QVector<AppEntry> &apps, QStrin
 		}
 		if (matches != 1) return false;
 	}
-	QSet<QString> ids;
-	for (const auto &app : next) ids.insert(app.id);
+	if (records.size() > ids.size() + (schema >= 5 ? 100 : 0)) return false;
 	if (schema >= 5) for (const auto value : records) {
 		const auto row = value.toObject();
 		const auto id = row.value("id").toString();
@@ -207,7 +214,7 @@ static bool parseLibrary(const QJsonObject &object, LaunchLibrary &library) {
 		if (!parseApps(object, apps, next.language)) return false;
 		next.activeId = "default";
 		next.presets.append({"default", next.language == "ru" ? "Основной" : next.language == "uk" ? "Основний" : "Default", apps});
-	} else if (schema == 5 || schema == 6) {
+	} else if (schema >= 5 && schema <= CurrentSchema) {
 		if (!object.value("profiles").isArray() || !object.value("activeProfile").isString()) return false;
 		const auto profiles = object.value("profiles").toArray();
 		if (profiles.isEmpty() || profiles.size() > 20) return false;
@@ -242,7 +249,7 @@ bool loadLibrary(const QString &file, LaunchLibrary &library) {
 bool saveLibrary(const QString &file, const LaunchLibrary &library) {
 	QJsonArray profiles;
 	for (const auto &preset : library.presets) profiles.append(QJsonObject{{"id", preset.id}, {"name", preset.name}, {"apps", appRecords(preset.apps)}});
-	const QJsonObject document{{"schema", 6}, {"language", library.language}, {"activeProfile", library.activeId}, {"profiles", profiles}};
+	const QJsonObject document{{"schema", CurrentSchema}, {"language", library.language}, {"activeProfile", library.activeId}, {"profiles", profiles}};
 	LaunchLibrary validated;
 	if (!parseLibrary(document, validated)) return false;
 	const auto bytes = QJsonDocument(document).toJson();
@@ -254,7 +261,7 @@ bool saveLibrary(const QString &file, const LaunchLibrary &library) {
 		QFile input(file);
 		if (!input.open(QIODevice::ReadOnly)) return false;
 		const auto old = input.readAll();
-		const bool migration = QJsonDocument::fromJson(old).object().value("schema").toInt() < 6;
+		const bool migration = QJsonDocument::fromJson(old).object().value("schema").toInt() < CurrentSchema;
 		{
 			const auto backup = migration ? file + "." + QCryptographicHash::hash(old, QCryptographicHash::Sha256).toHex().left(16) + ".bak" : file + ".previous.bak";
 			if (!migration || !QFileInfo::exists(backup)) {

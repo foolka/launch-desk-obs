@@ -28,29 +28,35 @@ int main(int argc, char **argv) {
 	if (!widget() || widget()->findChild<QCheckBox *>("reward-desk-enabled")->isChecked()) return 1;
 	const auto dudos = widget()->findChild<QCheckBox *>("dudos-desk-enabled");
 	if (!dudos || dudos->isChecked() || !widget()->findChild<QCheckBox *>("dudos-desk-tray")) return 1;
+	const auto ornament = widget()->findChild<QCheckBox *>("ornament-desk-enabled");
+	const auto tray = widget()->findChild<QCheckBox *>("ornament-desk-tray");
+	if (!ornament || !tray || ornament->isChecked() || tray->isChecked()) return 1;
 	event(26); event(26); event(13); event(15); event(36);
 	unload();
 	if (widget() || QFile::exists(temp.path() + "/settings.json")) return 1;
 	std::cout << "Release DLL: exports, dock registration, default-off startup, repeated events, shutdown and no unsolicited writes passed\n";
 	if (qEnvironmentVariableIsSet("LAUNCH_DESK_PROCESS_TEST")) {
-		const auto target = temp.path() + "/RewardDesk.exe";
+		const auto target = temp.path() + "/OrnamentDesk.exe";
 		if (!QFile::copy(bin + "/launch-fixture.exe", target)) return 1;
-		if (processState(target) != ProcessState::Absent) { std::cerr << "Close only the test; a real Reward Desk is already running\n"; return 1; }
+		if (processState(target) != ProcessState::Absent) { std::cerr << "Cannot isolate the Ornament Desk fixture\n"; return 1; }
 		auto entries = defaults();
-		entries[0].path = target; entries[0].automatic = false; entries[0].enabled = true;
+		for (auto &entry : entries) if (entry.id == "ornament-desk") {
+			entry.path = target; entry.automatic = false; entry.enabled = true; entry.inTray = true;
+		}
 		if (!saveConfig(temp.path() + "/settings.json", entries, "en")) return 1;
 		post(); event(26); event(26);
-		QTimer::singleShot(3000, &app, [&] {
+		// The sixth app is scheduled after 5.2 s and the fixture lives for 6 s.
+		QTimer::singleShot(7500, &app, [&] {
 			if (processState(target) != ProcessState::Running) { unload(); app.exit(1); return; }
 			event(13); event(15); event(26);
 		});
-		QTimer::singleShot(8500, &app, [&] {
+		QTimer::singleShot(13500, &app, [&] {
 			if (processState(target) != ProcessState::Absent) { unload(); app.exit(1); return; }
 			event(26);
-			QTimer::singleShot(2000, &app, [&] {
+			QTimer::singleShot(7000, &app, [&] {
 				const bool absent = processState(target) == ProcessState::Absent;
 				event(17); unload();
-				std::cout << "Release DLL: enabled autostart through worker and no relaunch after fixture exit passed\n";
+				if (absent) std::cout << "Release DLL: Ornament autostart through worker with --start-tray and no relaunch after fixture exit passed\n";
 				app.exit(absent ? 0 : 1);
 			});
 		});

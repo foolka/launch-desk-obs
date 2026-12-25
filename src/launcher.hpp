@@ -27,6 +27,7 @@ bool saveLibrary(const QString &file, const LaunchLibrary &library);
 
 QVector<AppEntry> defaults();
 bool validExecutable(const QString &path, const QString &expectedName = {});
+QString standardInstallPath(const AppEntry &app, const QString &localData);
 QString detectInstalled(const AppEntry &app);
 bool sameDesktopUser();
 bool loadConfig(const QString &file, QVector<AppEntry> &apps, QString &language);

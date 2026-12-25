@@ -4,6 +4,14 @@
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	int count = 0;
 	auto **args = CommandLineToArgvW(GetCommandLineW(), &count);
+	// Only stay alive for the Ornament host test if Explorer passed the exact tray flag.
+	wchar_t module[MAX_PATH]{};
+	GetModuleFileNameW(nullptr, module, MAX_PATH);
+	if (std::wstring(module).find(L"\\OrnamentDesk.exe") != std::wstring::npos &&
+		(!args || count != 2 || std::wstring(args[1]) != L"--start-tray")) {
+		if (args) LocalFree(args);
+		return 1;
+	}
 	if (args && count >= 3 && std::wstring(args[1]) == L"--report") {
 		wchar_t directory[32768]{}; GetCurrentDirectoryW(32768, directory);
 		std::wstring report(directory); report += L"\n";

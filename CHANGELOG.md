@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 - 2026-12-25
+
+- Start Ornament Desk with OBS in a normal window or in the system tray. Launch Desk detects the standard installation or lets you select OrnamentDesk.exe.
+- Close OBS before updating. Enable **Start with OBS** for Ornament Desk in the sets you need; it is off by default.
+- Existing sets, paths, custom programs and launch modes are preserved. The first edit backs up the previous settings file before migration.
+
 ## 0.4.1 - 2026-12-08
 
 - Stats Desk can now start with OBS, normally or minimized to the tray.
